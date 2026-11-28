@@ -25,3 +25,7 @@ Two kinds of thread work on this repo (Davor, 11 Nov 2026). Pull before every ch
 ## Checking UI in an orb
 
 Robolectric can render Compose screens to PNG: temporarily add `testImplementation("org.robolectric:robolectric:4.14.1")` and `testOptions { unitTests.isIncludeAndroidResources = true }`, build `MainActivity`, `setContent` with the screen inside `AirBuzzTheme`, idle the looper with `ShadowLooper.idleMainLooper(40, MILLISECONDS)` a few times, and draw the decor view under `@GraphicsMode(NATIVE)`. Set state before `setContent`, never inside it, or recomposition loops forever. Remove both afterwards.
+
+## iPhone app
+
+The iPhone app lives in `ios/` and signs with Misek AB's Apple developer account, team `3M9F2X66YR` (Davor, 28 Nov 2026). Davor is new to Apple development too, so give him exact taps and clicks. Edit `ios/project.yml` and run `xcodegen`; don't edit the Xcode project by hand. `ios/README.md` has the build and install steps. It builds only for a real iPhone, and nothing about Bluetooth, the band or Shortcuts counts as verified until it has run on Davor's iPhone 13 Pro.

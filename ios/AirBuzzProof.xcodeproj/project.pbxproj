@@ -1,0 +1,371 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		000A948677D4845DBAD58DEF /* AirBand.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E75B67399D492F086D83CE4 /* AirBand.swift */; };
+		A04CB4EDEA015817D51B1682 /* StepLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73E08974870B11431656CF21 /* StepLog.swift */; };
+		C49A5F5CF5E74E73FAA83B38 /* AirHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71C0FBB071B2E20121FC4B1E /* AirHaptics.swift */; };
+		D2B542EE91004D2F52BC5B86 /* ABGoldenGate.c in Sources */ = {isa = PBXBuildFile; fileRef = C0664636BC6A762C5FB7C575 /* ABGoldenGate.c */; };
+		E1F00A7BED468A691481ADBA /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E7B122278F53A9CCBF41843 /* App.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		4E75B67399D492F086D83CE4 /* AirBand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirBand.swift; sourceTree = "<group>"; };
+		6E7B122278F53A9CCBF41843 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
+		71C0FBB071B2E20121FC4B1E /* AirHaptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirHaptics.swift; sourceTree = "<group>"; };
+		73E08974870B11431656CF21 /* StepLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StepLog.swift; sourceTree = "<group>"; };
+		76C35C206F1A5016DBCB8B26 /* AirBuzzProof.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = AirBuzzProof.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7B9A5BC3F61330521A17B970 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		A963FE9A1FE9CF4832065F7C /* AirBuzzProof-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "AirBuzzProof-Bridging-Header.h"; sourceTree = "<group>"; };
+		C0664636BC6A762C5FB7C575 /* ABGoldenGate.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ABGoldenGate.c; sourceTree = "<group>"; };
+		F6B967DB6941164DC49C9D97 /* ABGoldenGate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ABGoldenGate.h; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		AC865B9CB502F0045A4AD335 = {
+			isa = PBXGroup;
+			children = (
+				B90BC54F549EF08166435D86 /* AirBuzzProof */,
+				C2B020C35B63E77C9A35B2C4 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		B90BC54F549EF08166435D86 /* AirBuzzProof */ = {
+			isa = PBXGroup;
+			children = (
+				4E75B67399D492F086D83CE4 /* AirBand.swift */,
+				71C0FBB071B2E20121FC4B1E /* AirHaptics.swift */,
+				6E7B122278F53A9CCBF41843 /* App.swift */,
+				7B9A5BC3F61330521A17B970 /* Info.plist */,
+				73E08974870B11431656CF21 /* StepLog.swift */,
+				E45AB2DBC9978CE89EBD3641 /* GoldenGate */,
+			);
+			path = AirBuzzProof;
+			sourceTree = "<group>";
+		};
+		C2B020C35B63E77C9A35B2C4 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				76C35C206F1A5016DBCB8B26 /* AirBuzzProof.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		E45AB2DBC9978CE89EBD3641 /* GoldenGate */ = {
+			isa = PBXGroup;
+			children = (
+				C0664636BC6A762C5FB7C575 /* ABGoldenGate.c */,
+				F6B967DB6941164DC49C9D97 /* ABGoldenGate.h */,
+				A963FE9A1FE9CF4832065F7C /* AirBuzzProof-Bridging-Header.h */,
+			);
+			path = GoldenGate;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		AADF9EF70FD9A1F14EC0948D /* AirBuzzProof */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 40942237F5D89729B1F380C1 /* Build configuration list for PBXNativeTarget "AirBuzzProof" */;
+			buildPhases = (
+				53EE82A5CE436393703EC713 /* Build Golden Gate */,
+				69F9DAC9096294F25CF7A082 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = AirBuzzProof;
+			packageProductDependencies = (
+			);
+			productName = AirBuzzProof;
+			productReference = 76C35C206F1A5016DBCB8B26 /* AirBuzzProof.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A7808A8984EDC8230F14C6AB /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					AADF9EF70FD9A1F14EC0948D = {
+						DevelopmentTeam = 3M9F2X66YR;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 4DD49CDA10F1BC1CAF63C1B2 /* Build configuration list for PBXProject "AirBuzzProof" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = AC865B9CB502F0045A4AD335;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = C2B020C35B63E77C9A35B2C4 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				AADF9EF70FD9A1F14EC0948D /* AirBuzzProof */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		53EE82A5CE436393703EC713 /* Build Golden Gate */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build Golden Gate";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/GoldenGate/build.sh\"";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		69F9DAC9096294F25CF7A082 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D2B542EE91004D2F52BC5B86 /* ABGoldenGate.c in Sources */,
+				000A948677D4845DBAD58DEF /* AirBand.swift in Sources */,
+				C49A5F5CF5E74E73FAA83B38 /* AirHaptics.swift in Sources */,
+				E1F00A7BED468A691481ADBA /* App.swift in Sources */,
+				A04CB4EDEA015817D51B1682 /* StepLog.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		063FA8038586ABF767521631 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = c99;
+				HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)/../third_party/golden-gate",
+					"$(SRCROOT)/build/goldengate/include",
+				);
+				INFOPLIST_FILE = AirBuzzProof/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(SRCROOT)/build/goldengate",
+				);
+				OTHER_LDFLAGS = (
+					"-lgoldengate",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.davort.airbuzz.iosproof;
+				PRODUCT_NAME = AirBuzzProof;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = iphoneos;
+				SWIFT_OBJC_BRIDGING_HEADER = "AirBuzzProof/GoldenGate/AirBuzzProof-Bridging-Header.h";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		317814093526259CEDBF3B79 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 3M9F2X66YR;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		9107914ED31A583EA72027BD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = c99;
+				HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)/../third_party/golden-gate",
+					"$(SRCROOT)/build/goldengate/include",
+				);
+				INFOPLIST_FILE = AirBuzzProof/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(SRCROOT)/build/goldengate",
+				);
+				OTHER_LDFLAGS = (
+					"-lgoldengate",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.davort.airbuzz.iosproof;
+				PRODUCT_NAME = AirBuzzProof;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = iphoneos;
+				SWIFT_OBJC_BRIDGING_HEADER = "AirBuzzProof/GoldenGate/AirBuzzProof-Bridging-Header.h";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		FA76776399F9D890003787E7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = 3M9F2X66YR;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		40942237F5D89729B1F380C1 /* Build configuration list for PBXNativeTarget "AirBuzzProof" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				063FA8038586ABF767521631 /* Debug */,
+				9107914ED31A583EA72027BD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		4DD49CDA10F1BC1CAF63C1B2 /* Build configuration list for PBXProject "AirBuzzProof" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FA76776399F9D890003787E7 /* Debug */,
+				317814093526259CEDBF3B79 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A7808A8984EDC8230F14C6AB /* Project object */;
+}

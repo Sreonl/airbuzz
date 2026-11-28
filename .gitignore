@@ -8,3 +8,6 @@ local.properties
 
 # Store screenshots stay local until their captions are done (#9).
 store/screenshots/
+
+# Xcode
+xcuserdata/

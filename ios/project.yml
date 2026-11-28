@@ -1,0 +1,48 @@
+# XcodeGen spec for the iPhone proof app. `xcodegen` in this folder regenerates AirBuzzProof.xcodeproj.
+# The iPhone app lives in ios/ and signs with Misek AB (Davor, 28 Nov 2026).
+name: AirBuzzProof
+options:
+  deploymentTarget:
+    iOS: "27.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    DEVELOPMENT_TEAM: 3M9F2X66YR # Misek AB
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+targets:
+  AirBuzzProof:
+    type: application
+    platform: iOS
+    sources:
+      - AirBuzzProof
+    info:
+      path: AirBuzzProof/Info.plist
+      properties:
+        CFBundleDisplayName: AirBuzz Proof
+        CFBundleShortVersionString: "0.1"
+        CFBundleVersion: "1"
+        NSBluetoothAlwaysUsageDescription: AirBuzz Proof connects to your Fitbit Air to make it buzz.
+        UIBackgroundModes: [bluetooth-central]
+        UILaunchScreen: {}
+        UIApplicationSupportsIndirectInputEvents: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.davort.airbuzz.iosproof
+        PRODUCT_NAME: AirBuzzProof
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTED_PLATFORMS: iphoneos
+        SWIFT_OBJC_BRIDGING_HEADER: AirBuzzProof/GoldenGate/AirBuzzProof-Bridging-Header.h
+        HEADER_SEARCH_PATHS:
+          - "$(SRCROOT)/../third_party/golden-gate"
+          - "$(SRCROOT)/build/goldengate/include"
+        LIBRARY_SEARCH_PATHS:
+          - "$(SRCROOT)/build/goldengate"
+        OTHER_LDFLAGS: ["-lgoldengate"]
+        GCC_C_LANGUAGE_STANDARD: c99
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    preBuildScripts:
+      - name: Build Golden Gate
+        script: '"$SRCROOT/GoldenGate/build.sh"'
+        basedOnDependencyAnalysis: false

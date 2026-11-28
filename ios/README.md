@@ -1,0 +1,34 @@
+# AirBuzz Proof for iPhone
+
+A one-screen iPhone app that tests one thing: can an iPhone app share the Fitbit Air with Google Health, open its own secure session, and make the band pulse once? It has a **Buzz** button, a step log with timestamps and a **Copy log** button, and a "Buzz my Air" action for Shortcuts.
+
+It is a proof, not the iPhone version of AirBuzz. It only builds for a real iPhone; the Simulator has no Bluetooth.
+
+## How it works
+
+`AirBuzzProof/AirBand.swift` ports one message buzz from the Android band layer (`app/src/main/java/com/davort/airbuzz/band/AirBand.kt` and `AirHaptics.kt`):
+
+1. It finds the Air that Google Health already connected, with `retrieveConnectedPeripherals(withServices:)` for the tracker service. If that finds nothing, it tries the Air it found before, and then a scan. It never pairs, bonds or resets anything. iOS shares one Bluetooth link between apps, so connecting adds this app to Google Health's link.
+2. It subscribes to the tracker channel's RX characteristic and waits until Google Health's traffic goes quiet.
+3. It starts Golden Gate (Gattlink → IPv4/UDP over lwIP → DTLS server with the BOOTSTRAP key → CoAP). The band's first, unknown key (-10601) is expected. A lost race with Google Health (-1) is retried after 1.5 s, up to 3 handshakes.
+4. It writes the other haptic strength and then the current one to `/settings`, so the band pulses once and keeps its strength, then reads the strength back.
+5. It hands the channel back with a stack that refuses every key, waits for the band to reset its Gattlink session, and disconnects this app. Google Health's own connection stays up.
+
+Golden Gate's C core comes from the `third_party/golden-gate` submodule (commit b8a6f25). `GoldenGate/build.sh` builds it, with Mbed TLS and lwIP, into `build/goldengate/libgoldengate.a`, and Xcode runs that script before every build. It takes about a minute the first time and is skipped after that. `AirBuzzProof/GoldenGate/ABGoldenGate.c` is the small C interface the Swift code calls.
+
+## Build and install
+
+Needs Xcode 27, Homebrew `cmake`, and an iPhone on iOS 27 with Developer Mode on. Signing uses Misek AB's team (`3M9F2X66YR`), set in `project.yml`. `xcodegen` regenerates `AirBuzzProof.xcodeproj` from `project.yml`.
+
+```sh
+cd ios
+git submodule update --init ../third_party/golden-gate
+xcodebuild -project AirBuzzProof.xcodeproj -scheme AirBuzzProof -destination 'platform=iOS,name=<iPhone name>' -allowProvisioningUpdates build
+xcrun devicectl device install app --device <UDID> ~/Library/Developer/Xcode/DerivedData/AirBuzzProof-*/Build/Products/Debug-iphoneos/AirBuzzProof.app
+```
+
+Or open `AirBuzzProof.xcodeproj` in Xcode, pick the iPhone at the top, and press Run.
+
+## Where it lives
+
+The iPhone app stays in `ios/` of this repo and signs with Misek AB's Apple developer account, team `3M9F2X66YR` (Davor, 28 Nov 2026). It shares the `third_party/golden-gate` submodule with the Android app.
