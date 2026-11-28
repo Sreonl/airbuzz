@@ -32,3 +32,7 @@ Or open `AirBuzzProof.xcodeproj` in Xcode, pick the iPhone at the top, and press
 ## Where it lives
 
 The iPhone app stays in `ios/` of this repo and signs with Misek AB's Apple developer account, team `3M9F2X66YR` (Davor, 28 Nov 2026). It shares the `third_party/golden-gate` submodule with the Android app.
+
+## Confirmed on hardware
+
+- 28 Nov 2026, proof 0.1, iPhone 13 Pro on iOS 27.2.1 with Google Health paired to the Air: tapping Buzz made the Air pulse once (Davor felt it), and Google Health synced afterwards. Two buzzes reached the band at 11.1 s and 9.2 s. Both times the first handshake got the expected wrong key and then failed with -1, and the second, 1.5 s later, went straight to a session.
