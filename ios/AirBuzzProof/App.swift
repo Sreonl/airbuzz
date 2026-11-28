@@ -7,6 +7,13 @@ import SwiftUI
 struct AirBuzzProofApp: App {
     init() {
         _ = AirBand.shared // creates the Bluetooth manager early, also when Shortcuts starts the app in the background
+        // For tests run from the Mac: `devicectl device process launch --environment-variables '{"AB_AUTOBUZZ":"1"}'`.
+        if ProcessInfo.processInfo.environment["AB_AUTOBUZZ"] != nil {
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                _ = await AirBand.shared.buzz(trigger: "launched from the Mac")
+            }
+        }
     }
 
     var body: some Scene {

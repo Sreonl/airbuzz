@@ -37,3 +37,15 @@ The iPhone app stays in `ios/` of this repo and signs with Misek AB's Apple deve
 
 - 28 Nov 2026, proof 0.1, iPhone 13 Pro on iOS 27.2.1 with Google Health paired to the Air: tapping Buzz made the Air pulse once (Davor felt it), and Google Health synced afterwards. Two buzzes reached the band at 11.1 s and 9.2 s. Both times the first handshake got the expected wrong key and then failed with -1, and the second, 1.5 s later, went straight to a session.
 - 28 Nov 2026, proof 0.1, same phone: a Shortcuts automation ("When I get a notification from Messages", Run Immediately, no Notify) ran "Buzz my Air" five times, three of them with the phone locked, and the Air pulsed each time. Time from the intent starting to the band acknowledging the tap: 10.8, 9.5, 4.0, 3.5 and 3.9 s. The slow runs had the wrong key and the -1 on the first handshake; the fast ones got BOOTSTRAP straight away. The delay from the message arriving to the intent starting wasn't measured.
+
+## Open: the slow first handshake
+
+In the slow buzzes (9–11 s) the band offers an unknown key, resets its Gattlink session, and about 0.45 s later our DTLS server reports -1. That is Golden Gate's catch-all for an unmapped Mbed TLS handshake error (`MapErrorCode` in `xp/tls/ports/mbedtls/gg_mbedtls_tls.c`), not necessarily a lost race with Google Health. The app treats it as a race, throws the stack away and waits 1.5 s, which costs about 5 s. The DTLS server already resets itself to the handshake state after an error, so keeping the stack may be enough, but find the real Mbed TLS error first. To read it, unlock the phone and launch from the Mac:
+
+```sh
+xcrun devicectl device process launch --device <UDID> --terminate-existing --console \
+  --environment-variables '{"AB_AUTOBUZZ":"1","GG_LOG_CONFIG":"plist:.level=INFO;gg.xp.tls.level=FINER;gg.xp.stack-builder.level=FINE"}' \
+  com.davort.airbuzz.iosproof
+```
+
+`AB_AUTOBUZZ` starts a buzz a second after launch; the step log still records it. The Air must be paired with Google Health on the iPhone for this.
