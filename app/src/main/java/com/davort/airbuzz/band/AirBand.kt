@@ -79,7 +79,7 @@ data class BandResult(
  * 1. connects to the tracker channel, or reuses the listen-only open link (see [keepLinkOpen]);
  * 2. waits until Google Health's traffic on the channel goes quiet ([QuietWait]);
  * 3. opens its own DTLS session with the band's public BOOTSTRAP key, staying on the same stack when the band
- *    first offers a key we don't have (-10601) and retrying 1.5 s after a lost race with Google Health (-1);
+ *    first offers a key we don't have (-10601) and retrying 0.7 s after a lost race with Google Health (-1);
  * 4. writes the band's haptic strength to make it buzz ([AirHaptics]);
  * 5. hands the channel back by restarting the stack with a resolver that refuses every key, so the band resets
  *    its Gattlink session and Google Health can handshake again.
@@ -99,7 +99,11 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
 
         const val CONNECT_TIMEOUT_MS = 45_000L
         const val HANDSHAKE_TIMEOUT_MS = 6_000L
-        const val LOST_RACE_RETRY_MS = 1_500L
+        /**
+         * The wait after a lost race before the next handshake. 1.5 s until 0.9.15; in Davor's logcat (28 Nov) Google
+         * Health finished its handshake and the link sped up 0.3 s after the lost race, so 0.7 s still leaves room.
+         */
+        const val LOST_RACE_RETRY_MS = 700L
         const val MAX_HANDSHAKE_ATTEMPTS = 3
         const val TLS_UNKNOWN_IDENTITY = -10601
         const val TLS_LOST_RACE = -1
@@ -195,6 +199,12 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
     private var afterMtu: Runnable? = null
     private val recentRx = ArrayDeque<Pair<Long, Int>>()
     private var usedOpenLink = false
+    /**
+     * The running command waits for its subscription to be confirmed. Only one confirmation starts its quiet wait: on
+     * Davor's OPPO (27–29 Nov) a call stopped with its subscription in flight, and that write's late confirmation and
+     * the next command's own each started a secure session, so the second reset the band mid-handshake.
+     */
+    private var awaitingSubscribe = false
     private var fellBack = false
     private var sessionRx = 0
     /** Anything arrived during this command's secure sessions. */
@@ -387,6 +397,7 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
         if (context.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == false) return fail("Bluetooth is off.")
         val device = findBondedAir() ?: return fail("No paired Fitbit Air. Pair it in the Google Health app first.")
         main.postDelayed(connectTimeout, CONNECT_TIMEOUT_MS)
+        awaitingSubscribe = true
         val open = gatt
         if (keepLinkOpen && open != null && linkUp && !warming && !rediscovering && SystemClock.elapsedRealtime() - linkReadyAt >= SETTLE_MS) {
             usedOpenLink = true
@@ -399,13 +410,14 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
                 val after = statusThen
                 statusThen = {
                     after?.invoke()
-                    if (busy && startedAt == token && gatt === open && !subscribe(open)) reconnectFresh(device, "could not refresh the subscription")
+                    if (busy && startedAt == token && gatt === open && awaitingSubscribe && !subscribe(open)) reconnectFresh(device, "could not refresh the subscription")
                 }
             } else if (!subscribe(open)) {
-                // Most likely another Bluetooth request still in flight; give it a moment before connecting afresh.
+                // Most likely another Bluetooth request still in flight, such as the subscription of a command that
+                // just stopped; its confirmation serves this command too. Otherwise connect afresh after a moment.
                 val token = startedAt
                 main.postDelayed({
-                    if (busy && startedAt == token && gatt === open && !subscribe(open)) reconnectFresh(device, "could not refresh the subscription")
+                    if (busy && startedAt == token && gatt === open && awaitingSubscribe && !subscribe(open)) reconnectFresh(device, "could not refresh the subscription")
                 }, 200)
             }
             return
@@ -531,6 +543,7 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
         closeTransport()
         handshakeAttempts = 0
         sessionStarted = false
+        awaitingSubscribe = true
         connectFresh(device)
     }
 
@@ -616,6 +629,9 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
                 }
                 return@onMain
             }
+            // A second confirmation (a stopped command's write, then this one's) must not start a second session.
+            if (!awaitingSubscribe) return@onMain
+            awaitingSubscribe = false
             mark("subscribed")
             if (!usedOpenLink) linkReadyAt = SystemClock.elapsedRealtime()
             waitForQuietChannel()
@@ -796,6 +812,8 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
 
     private fun startSession() {
         val g = gatt ?: return
+        // Never two stacks at once: a leftover one would answer the band too.
+        if (stack != null) disposeSession()
         try {
             GoldenGate.init()
             val tx = TxSink().also { txSink = it }
@@ -1008,7 +1026,15 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
         onDone = null
         onBuzz = null
         command = null
+        awaitingSubscribe = false
         main.removeCallbacks(connectTimeout)
+        // The command's timers end with it, before the hand-off: on 28 Nov a ring stopped mid-handshake left its 6 s
+        // handshake deadline armed, which started a new session during the hand-off and made the hand-off time out.
+        handshakeDeadline?.let(main::removeCallbacks)
+        handshakeDeadline = null
+        silenceCheck?.let(main::removeCallbacks)
+        silenceCheck = null
+        quietWait = null
         log(if (ok) message else "Failed: $message")
         log(stepsLine())
         val result = {

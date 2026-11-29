@@ -369,6 +369,17 @@ class Engine(private val app: Context) {
         }
     }
 
+    /**
+     * The phone app posted ringing call [oldKey] again as [newKey] while the phone kept ringing; the ring under way
+     * takes the new key without starting over. False when no ring had [oldKey].
+     */
+    fun continueRing(oldKey: String, newKey: String, appLabel: String): Boolean {
+        val job = (listOfNotNull(running) + queue + waiting).firstOrNull { it.ringKey == oldKey } ?: return false
+        note("$appLabel showed the same call again; it keeps ringing")
+        job.ringKey = newKey
+        return true
+    }
+
     /** The call notification [key] went away or was answered. */
     fun onCallEnded(key: String, why: String = "") {
         note("Call ended$why")

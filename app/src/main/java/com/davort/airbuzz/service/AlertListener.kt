@@ -45,6 +45,13 @@ class AlertListener : NotificationListenerService() {
      * and look the same as while ringing, so they don't ring again until they go away.
      */
     private val samsungSpent = HashSet<String>()
+    /**
+     * Rings of the phone's own phone app whose notification went while the phone was still ringing, with the app and
+     * the pending end. Google's Phone app removes its ringing notification 0.1–0.4 s into every call and posts it again
+     * 0.1–0.2 s later (Davor's OPPO, 26–29 Nov); ending the ring at once restarted the Fitbit Air's connection and cost
+     * about a second. The end waits [REMOVAL_GRACE_MS] for that repost, and comes at once when the phone stops ringing.
+     */
+    private val pendingEnds = HashMap<String, Pair<String, Runnable>>()
     private val summaries = LoneSummaries()
     private val main = Handler(Looper.getMainLooper())
     private val audio: AudioManager? by lazy { getSystemService(AudioManager::class.java) }
@@ -111,11 +118,20 @@ class AlertListener : NotificationListenerService() {
     private fun ring(sbn: StatusBarNotification) {
         if (audioMode == AudioManager.MODE_RINGTONE && isPhoneApp(sbn.packageName)) modeRinging += sbn.key
         if (!ringing.add(sbn.key)) return
+        // The same phone app posting a ringing call just after its last one went: the ring under way takes the new key.
+        pendingEnds.entries.firstOrNull { it.value.first == sbn.packageName }?.let { (oldKey, pending) ->
+            main.removeCallbacks(pending.second)
+            pendingEnds -= oldKey
+            ringing -= oldKey
+            modeRinging -= oldKey
+            if (engine.continueRing(oldKey, sbn.key, appLabel(sbn.packageName))) return
+        }
         engine.onIncomingCall(sbn.key, sbn.packageName, appLabel(sbn.packageName), caller(sbn.notification), moment(), sbn.postTime)
     }
 
     private fun endRing(key: String, why: String) {
         if (key.contains("|$SAMSUNG_CALL_SCREEN|")) samsungSpent += key
+        pendingEnds.remove(key)?.let { main.removeCallbacks(it.second) }
         ringing -= key
         modeRinging -= key
         engine.onCallEnded(key, why)
@@ -185,6 +201,8 @@ class AlertListener : NotificationListenerService() {
 
     override fun onDestroy() {
         stopModeListener()
+        pendingEnds.values.forEach { main.removeCallbacks(it.second) }
+        pendingEnds.clear()
         super.onDestroy()
     }
 
@@ -199,7 +217,14 @@ class AlertListener : NotificationListenerService() {
         samsungSpent -= sbn.key
         dropped -= sbn.key
         summaries.removed(sbn.key)
-        if (sbn.key in ringing) endRing(sbn.key, "")
+        if (sbn.key in ringing) {
+            if (sbn.key in modeRinging && audioMode == AudioManager.MODE_RINGTONE && sbn.key !in pendingEnds) {
+                val key = sbn.key
+                val end = Runnable { pendingEnds -= key; if (key in ringing) endRing(key, "") }
+                pendingEnds[key] = sbn.packageName to end
+                main.postDelayed(end, REMOVAL_GRACE_MS)
+            } else if (sbn.key !in pendingEnds) endRing(sbn.key, "")
+        }
         // Only the user's own dismissals count as seen: apps also remove and repost notifications on their own.
         else if (reason == REASON_CLICK || reason == REASON_CANCEL || reason == REASON_CANCEL_ALL) engine.onMessageDismissed(sbn.key)
     }
@@ -375,5 +400,7 @@ class AlertListener : NotificationListenerService() {
         val CALL_SCREENS = setOf("com.android.incallui", "com.android.server.telecom", SAMSUNG_CALL_SCREEN)
         /** How long a lone group summary waits for a message of its group before it counts as one. */
         const val SUMMARY_WAIT_MS = 2_000L
+        /** How long a ringing phone-app call's removed notification waits for its repost before the ring ends. */
+        const val REMOVAL_GRACE_MS = 500L
     }
 }
