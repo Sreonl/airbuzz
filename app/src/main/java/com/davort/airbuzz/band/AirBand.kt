@@ -108,9 +108,6 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
         const val MTU_WANTED = 247
         const val DEFAULT_MTU = 23
         const val MTU_WAIT_MS = 1_500L
-        /** How long after a hand-off the band's first packets are logged, and how many. */
-        const val AFTER_HANDOFF_MS = 90_000L
-        const val AFTER_HANDOFF_LINES = 6
         const val REQUEST_TIMEOUT_S = 3L
         /** The open link is reused only after it has been subscribed this long. */
         const val SETTLE_MS = 3_000L
@@ -155,12 +152,9 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
         const val WRITE_UNKNOWN = -1
     }
 
-    /** Refuses every PSK, so the band's next handshake fails and it resets its Gattlink session; names each key offered. */
-    private class RefusingKeyResolver(private val offered: (ByteArray) -> Unit) : TlsKeyResolver() {
-        override fun resolveKey(nodeKey: NodeKey<*>, keyId: ByteArray): ByteArray? {
-            offered(keyId.copyOf())
-            return null
-        }
+    /** Refuses every PSK, so the band's next handshake fails and it resets its Gattlink session. */
+    private object RefusingKeyResolver : TlsKeyResolver() {
+        override fun resolveKey(nodeKey: NodeKey<*>, keyId: ByteArray): ByteArray? = null
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -194,6 +188,7 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
      * The link's ATT MTU as Android reported it to AirBuzz's client; 0 until known. Each Golden Gate stack is told it,
      * so a packet fills one Bluetooth write instead of 20-byte pieces: in Davor's logcat of 28 Nov AirBuzz sent its
      * 160-byte handshake reply as 8 writes while Google Health sent one, and lost the race to answer the band.
+     * With it (0.9.13, 29 Nov) a Test buzz during a sync buzzed in 0.36 s.
      */
     private var linkMtu = 0
     /** Subscribes after asking for the MTU, once, whether Android answers or not. */
@@ -341,17 +336,6 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
     private var resubscribedAt = 0L
     /** Google Health was syncing when the running command started, for its steps line. */
     private var duringSync = false
-
-    // Diagnostics for Google Health's Alarms after a buzz (0.9.12): what happens in each session and hand-off, and
-    // what the band sends first once the channel is back with Google Health.
-    /** What [traceNote] names the running session or hand-off, and when it started; null when nothing is traced. */
-    private var traceLabel: String? = null
-    private var traceStart = 0L
-    private var traceTx = 0
-    private var traceRx = 0
-    /** When the last hand-off ended, while its follow-up lines are wanted; 0 otherwise. */
-    private var handedOffAt = 0L
-    private var afterHandOffLines = 0
 
     init {
         // Start Golden Gate now, while AirBuzz has few files open. Its loop watches one socket with select(), which
@@ -690,7 +674,6 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
 
     private fun received(packet: ByteArray) {
         val now = SystemClock.elapsedRealtime()
-        traceRx(now, packet)
         recentRx.addLast(now to packet.size)
         while (recentRx.size > 64 || (recentRx.isNotEmpty() && now - recentRx.first().first > 2_000)) recentRx.removeFirst()
         lastRxAt = now
@@ -739,10 +722,6 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
     private fun openFiles(): Int = File("/proc/self/fd").list()?.size ?: -1
 
     private fun enqueue(packet: ByteArray) {
-        if (traceLabel != null) {
-            traceTx++
-            SessionTrace.control(packet)?.let { traceNote("the phone sent a $it") }
-        }
         txQueue.addLast(packet)
         writeNext()
     }
@@ -827,14 +806,9 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
             stack = s
             val ep = CoapEndpoint().also { endpoint = it }
             ep.attach(s)
-            startTrace("Session ${handshakeAttempts + 1}")
-            disposables.add(s.stackEventObservable.subscribe({ event ->
-                main.post { if (endpoint === ep) traceNote(SessionTrace.stackEvent(event)) }
-            }, {}))
             disposables.add(s.dtlsEventObservable.subscribe({ status ->
                 main.post {
                     if (endpoint !== ep) return@post
-                    traceNote(SessionTrace.dtls(status))
                     when {
                         status.state == TlsProtocolState.TLS_STATE_SESSION && !sessionStarted -> onSession(ep)
                         status.state == TlsProtocolState.TLS_STATE_ERROR && status.lastError == TLS_UNKNOWN_IDENTITY -> {
@@ -898,7 +872,6 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
     /** Drops the failed handshake and starts a fresh stack after [delayMs]. */
     private fun retryHandshake(reason: String, delayMs: Long) {
         mark("handshake $handshakeAttempts failed")
-        endTrace()
         if (handshakeAttempts >= MAX_HANDSHAKE_ATTEMPTS) return fail("Google Health is using your Fitbit Air ($reason).")
         log("Handshake $handshakeAttempts failed: $reason. Retrying in $delayMs ms")
         disposeSession()
@@ -910,7 +883,6 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
 
     private fun onSession(ep: CoapEndpoint) {
         sessionStarted = true
-        endTrace()
         main.removeCallbacks(connectTimeout)
         mark("session")
         handshakeDeadline?.let(main::removeCallbacks)
@@ -1037,7 +1009,6 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
         onBuzz = null
         command = null
         main.removeCallbacks(connectTimeout)
-        endTrace()
         log(if (ok) message else "Failed: $message")
         log(stepsLine())
         val result = {
@@ -1084,41 +1055,24 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
         val handOffAt = SystemClock.elapsedRealtime()
         // Set on Golden Gate's thread as soon as the band resets, so nothing of ours follows Google Health's handshake.
         val muted = java.util.concurrent.atomic.AtomicBoolean(false)
-        // Packets Golden Gate wanted to send after the band reset, which AirBuzz held back.
-        val held = java.util.concurrent.atomic.AtomicInteger()
         val complete = { outcome: String ->
             if (!finished) {
                 finished = true
                 muted.set(true)
-                val heldNote = if (held.get() > 0) "; ${held.get()} packets held back after the reset" else ""
-                endTrace(heldNote)
                 log("Handed the channel back to Google Health: $outcome after ${SystemClock.elapsedRealtime() - handOffAt} ms")
-                handedOffAt = SystemClock.elapsedRealtime()
-                afterHandOffLines = 0
                 then()
             }
         }
         main.postDelayed({ complete("timed out") }, HANDOFF_TIMEOUT_MS)
-        startTrace("Hand-off")
         try {
             val tx = TxSink().also { txSink = it }
             val rx = RxSource().also { rxSource = it }
-            disposables.add(tx.dataObservable.subscribe({ p ->
-                if (muted.get()) held.incrementAndGet() else main.post { if (txSink === tx && !muted.get()) enqueue(p) else held.incrementAndGet() }
-            }, {}))
-            val resolver = RefusingKeyResolver { id -> main.post { if (!finished) traceNote("the band offered ${SessionTrace.keyId(id)}; refused") } }
+            disposables.add(tx.dataObservable.subscribe({ p -> if (!muted.get()) main.post { if (txSink === tx && !muted.get()) enqueue(p) } }, {}))
             val s = Stack(BluetoothAddressNodeKey(g.device.address), tx.thisPointer, rx.thisPointer,
-                DtlsSocketNetifGattlink(), false, resolver)
+                DtlsSocketNetifGattlink(), false, RefusingKeyResolver)
             stack = s
             disposables.add(s.stackEventObservable.subscribe({ event ->
-                if (event is StackEvent.GattlinkSessionResent) muted.set(true)
-                main.post {
-                    if (!finished) traceNote(SessionTrace.stackEvent(event))
-                    if (event is StackEvent.GattlinkSessionResent) complete("done")
-                }
-            }, {}))
-            disposables.add(s.dtlsEventObservable.subscribe({ status ->
-                main.post { if (!finished) traceNote(SessionTrace.dtls(status)) }
+                if (event is StackEvent.GattlinkSessionResent) { muted.set(true); main.post { complete("done") } }
             }, {}))
             s.start()
             applyMtu(s)
@@ -1130,43 +1084,6 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
     /** Tells a started stack the link's MTU; without it Golden Gate writes at most 20 bytes at a time. */
     private fun applyMtu(s: Stack) {
         if (linkMtu > DEFAULT_MTU) s.updateMtu(linkMtu)
-    }
-
-    private fun startTrace(label: String) {
-        endTrace()
-        traceLabel = label
-        traceStart = SystemClock.elapsedRealtime()
-        traceTx = 0
-        traceRx = 0
-        handedOffAt = 0L
-    }
-
-    private fun traceNote(what: String) {
-        val label = traceLabel ?: return
-        log("$label +${SystemClock.elapsedRealtime() - traceStart} ms: $what")
-    }
-
-    private fun endTrace(extra: String = "") {
-        val label = traceLabel ?: return
-        log("$label: $traceTx packets sent, $traceRx received in ${SystemClock.elapsedRealtime() - traceStart} ms$extra")
-        traceLabel = null
-    }
-
-    /** Names the band's control packets while a session or hand-off is traced, and its first packets after a hand-off. */
-    private fun traceRx(now: Long, packet: ByteArray) {
-        if (traceLabel != null) {
-            traceRx++
-            SessionTrace.control(packet)?.let { traceNote("the band sent a $it") }
-            return
-        }
-        if (handedOffAt == 0L) return
-        val control = SessionTrace.control(packet)
-        if (afterHandOffLines == 0 || control != null) {
-            afterHandOffLines++
-            log(String.format(Locale.ROOT, "After the hand-off: %.1f s later the band sent %s",
-                (now - handedOffAt) / 1000.0, SessionTrace.packet(packet)))
-        }
-        if (afterHandOffLines >= AFTER_HANDOFF_LINES || now - handedOffAt > AFTER_HANDOFF_MS) handedOffAt = 0L
     }
 
     private fun disposeSession() {
