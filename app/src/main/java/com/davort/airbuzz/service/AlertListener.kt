@@ -117,15 +117,18 @@ class AlertListener : NotificationListenerService() {
 
     private fun ring(sbn: StatusBarNotification) {
         if (audioMode == AudioManager.MODE_RINGTONE && isPhoneApp(sbn.packageName)) modeRinging += sbn.key
-        if (!ringing.add(sbn.key)) return
-        // The same phone app posting a ringing call just after its last one went: the ring under way takes the new key.
-        pendingEnds.entries.firstOrNull { it.value.first == sbn.packageName }?.let { (oldKey, pending) ->
-            main.removeCallbacks(pending.second)
+        // The same phone app posting a ringing call just after its last one went: the ring under way continues, under
+        // the new key if it has one. Google's Phone app reposts with the same key, which 0.9.15 missed: the key was still
+        // in [ringing], so the repost was dropped and the pending end stopped every call 0.5 s in (Davor's OPPO, 30 Nov).
+        val pending = pendingEnds.entries.firstOrNull { it.key == sbn.key || it.value.first == sbn.packageName }
+        if (pending != null) {
+            val oldKey = pending.key
+            main.removeCallbacks(pending.value.second)
             pendingEnds -= oldKey
-            ringing -= oldKey
-            modeRinging -= oldKey
+            if (oldKey != sbn.key) { ringing -= oldKey; modeRinging -= oldKey }
+            ringing += sbn.key
             if (engine.continueRing(oldKey, sbn.key, appLabel(sbn.packageName))) return
-        }
+        } else if (!ringing.add(sbn.key)) return
         engine.onIncomingCall(sbn.key, sbn.packageName, appLabel(sbn.packageName), caller(sbn.notification), moment(), sbn.postTime)
     }
 
