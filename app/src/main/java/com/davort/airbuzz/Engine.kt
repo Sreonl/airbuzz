@@ -531,6 +531,8 @@ class Engine(private val app: Context) {
     }
 
     private fun startNext() {
+        // A command that never ended would hold up every alert after it (30 Nov).
+        band.checkStuck()
         if (running != null || band.busy) return
         val job = queue.pollFirst() ?: return
         running = job
@@ -636,7 +638,11 @@ class Engine(private val app: Context) {
      * because any secure session leaves Google Health's Alarms and band settings failing until its next sync (seen on a
      * Pixel and on Davor's OPPO, 28 Nov), and opening AirBuzz shouldn't do that.
      */
-    fun onAppOpened() = followBatteryAge()
+    fun onAppOpened() {
+        // A command stuck since the phone slept ends now, and the alerts queued behind it go (30 Nov).
+        band.checkStuck()
+        followBatteryAge()
+    }
 
     /** Puts a waiting call or Test buzz [job] back in the queue. */
     private fun retryNow(job: Job) {

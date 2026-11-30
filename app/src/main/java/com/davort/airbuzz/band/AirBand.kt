@@ -79,7 +79,7 @@ data class BandResult(
  * 1. connects to the tracker channel, or reuses the listen-only open link (see [keepLinkOpen]);
  * 2. waits until Google Health's traffic on the channel goes quiet ([QuietWait]);
  * 3. opens its own DTLS session with the band's public BOOTSTRAP key, staying on the same stack when the band
- *    first offers a key we don't have (-10601) and retrying 0.7 s after a lost race with Google Health (-1);
+ *    first offers a key we don't have (-10601) and retrying 1.5 s after a lost race with Google Health (-1);
  * 4. writes the band's haptic strength to make it buzz ([AirHaptics]);
  * 5. hands the channel back by restarting the stack with a resolver that refuses every key, so the band resets
  *    its Gattlink session and Google Health can handshake again.
@@ -100,10 +100,16 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
         const val CONNECT_TIMEOUT_MS = 45_000L
         const val HANDSHAKE_TIMEOUT_MS = 6_000L
         /**
-         * The wait after a lost race before the next handshake. 1.5 s until 0.9.15; in Davor's logcat (28 Nov) Google
-         * Health finished its handshake and the link sped up 0.3 s after the lost race, so 0.7 s still leaves room.
+         * The wait after a lost race before the next handshake. 0.9.15 tried 0.7 s; back to 1.5 s, the value measured
+         * longest, while 0.9.16 fixes the freeze that followed a lost race on 30 Nov (see [startSession]).
          */
-        const val LOST_RACE_RETRY_MS = 700L
+        const val LOST_RACE_RETRY_MS = 1_500L
+        /**
+         * A command still running this long after it started is ended by [checkStuck]: before its secure session (the
+         * 45 s connect timeout should have ended it), or at all (a 60 s ring and its hand-off fit inside).
+         */
+        const val STUCK_BEFORE_SESSION_MS = 50_000L
+        const val STUCK_MS = 100_000L
         const val MAX_HANDSHAKE_ATTEMPTS = 3
         const val TLS_UNKNOWN_IDENTITY = -10601
         const val TLS_LOST_RACE = -1
@@ -426,6 +432,23 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
         connectFresh(device)
     }
 
+    /**
+     * Ends a command that has run far too long, whatever kept its own timers from ending it. On 30 Nov a message's
+     * command never ended after a lost race, and every alert after it waited behind it for hours. Checked by elapsed
+     * time on each packet from the Air, each new alert and each time AirBuzz is opened.
+     */
+    fun checkStuck() {
+        if (!busy) return
+        val ran = SystemClock.elapsedRealtime() - startedAt
+        if (ran < (if (sessionStarted) STUCK_MS else STUCK_BEFORE_SESSION_MS)) return
+        log("Command stuck for ${ran / 1000} s (session ${if (sessionStarted) "started" else "not started"}, " +
+            "$handshakeAttempts handshakes, retry timer ${if (handshakeDeadline != null) "set" else "none"}, " +
+            "stack ${if (stack != null) "open" else "closed"}); ending it")
+        sessionStarted = false
+        disposeSession()
+        fail("AirBuzz stopped waiting for your Fitbit Air. Try again in a moment.")
+    }
+
     /** Ends a ring after its current tap, or abandons a command that has not reached the Air yet. */
     fun stopRing() {
         if (!busy) return
@@ -694,6 +717,7 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
         while (recentRx.size > 64 || (recentRx.isNotEmpty() && now - recentRx.first().first > 2_000)) recentRx.removeFirst()
         lastRxAt = now
         heardAt = now
+        checkStuck()
         if (deafReported || now - heardReportedAt >= HEARD_EVERY_MS) {
             deafReported = false
             heardReportedAt = now
@@ -829,6 +853,12 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
                     if (endpoint !== ep) return@post
                     when {
                         status.state == TlsProtocolState.TLS_STATE_SESSION && !sessionStarted -> onSession(ep)
+                        // Once the session is up, a later handshake error on this stack must not start a retry: the
+                        // retry would drop the session and then not start, because the session had started, and with
+                        // the connect timeout already cancelled the command never ended (Davor's OPPO, 30 Nov 08:20).
+                        // A buzz that can't go through now fails on its request timeout and is tried again.
+                        status.state == TlsProtocolState.TLS_STATE_ERROR && sessionStarted ->
+                            log("Handshake error ${status.lastError} after the secure session started; carrying on")
                         status.state == TlsProtocolState.TLS_STATE_ERROR && status.lastError == TLS_UNKNOWN_IDENTITY -> {
                             // Every fresh stack is offered an unknown key first. Keep this stack up: the band then
                             // resets its Gattlink session and offers BOOTSTRAP (test app 0.3 failed by restarting).
@@ -894,7 +924,11 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
         log("Handshake $handshakeAttempts failed: $reason. Retrying in $delayMs ms")
         disposeSession()
         handshakeDeadline?.let(main::removeCallbacks)
-        val r = Runnable { handshakeDeadline = null; if (!sessionStarted && busy) startSession() }
+        val r = Runnable {
+            handshakeDeadline = null
+            if (!sessionStarted && busy) startSession()
+            else log("Retry not started (session ${if (sessionStarted) "started" else "not started"}, ${if (busy) "busy" else "idle"})")
+        }
         handshakeDeadline = r
         main.postDelayed(r, delayMs)
     }
