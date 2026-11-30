@@ -26,8 +26,8 @@ android {
         applicationId = "com.davort.airbuzz"
         minSdk = 28
         targetSdk = 36
-        versionCode = 106
-        versionName = "0.9.17"
+        versionCode = 107
+        versionName = "0.9.18"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     signingConfigs {

@@ -564,6 +564,7 @@ class Engine(private val app: Context) {
             if (r.bandSilent && message) group.forEach { it.sawSilent = true }
             val wait = when {
                 r.bandSilent && job.ringKey != null -> SILENT_RING_RETRY_MS
+                r.sessionLost -> SESSION_LOST_RETRY_MS
                 // The round comes at the pace of the message that still wants it soonest.
                 r.bandSilent && message && group.all { now + RETRY_MS >= it.giveUpAt } -> SILENT_LATE_RETRY_MS
                 else -> RETRY_MS
@@ -941,6 +942,11 @@ class Engine(private val app: Context) {
          */
         const val OPEN_LINK = true
         const val RETRY_MS = 5_000L
+        /**
+         * A try whose secure session was lost before the first tap. Google Health took the band mid-command, as in a
+         * lost race, so the next try comes as soon as a lost race's (30 Nov: 13.3 s and 13.8 s with [RETRY_MS]).
+         */
+        const val SESSION_LOST_RETRY_MS = 1_500L
         /** The wait before a call's next try when the Air answered nothing on the last one. */
         const val SILENT_RING_RETRY_MS = 1_000L
         /** A message buzz is worth up to half a minute late; after that it is logged as failed. */

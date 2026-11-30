@@ -70,6 +70,8 @@ data class BandResult(
     val phases: Map<String, Long>,
     /** The Air sent nothing back to AirBuzz on a connection of its own, so Google Health wasn't the visible cause. */
     val bandSilent: Boolean = false,
+    /** The secure session started but was lost before the first tap, most likely to Google Health: worth a quick retry. */
+    val sessionLost: Boolean = false,
 )
 
 /**
@@ -216,6 +218,8 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
     /** Anything arrived during this command's secure sessions. */
     private var heardBand = false
     private var bandSilent = false
+    /** See [BandResult.sessionLost]. */
+    private var sessionLost = false
     /** When a command last ended because the Air didn't answer; 0 once it is heard again. */
     private var silentSince = 0L
     private var silenceCheck: Runnable? = null
@@ -235,6 +239,8 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
     private var statusReason: String? = null
     private var statusThen: (() -> Unit)? = null
     private var statusConfig: String? = null
+    /** The finished configuration and status part of the line, waiting for the signal strength to be added. */
+    private var statusLine: String? = null
     private val statusTimeout = Runnable { linkStatusDone("no answer in ${STATUS_TIMEOUT_MS} ms") }
     private var txSink: TxSink? = null
     private var rxSource: RxSource? = null
@@ -392,6 +398,7 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
         fellBack = false
         heardBand = false
         bandSilent = false
+        sessionLost = false
         phases.clear()
         handshakeAttempts = 0
         sessionStarted = false
@@ -411,7 +418,7 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
             // On the open link the fast-link request goes out at once (test app 0.4: no lost races from it).
             linkBoosted = open.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
             if (statusReason != null) {
-                // A link-status read holds Android's one Bluetooth request; subscribe once it is done (at most 1.5 s).
+                // A link-status read holds Android's one Bluetooth request; subscribe once it is done (at most 3 s).
                 val token = startedAt
                 val after = statusThen
                 statusThen = {
@@ -546,13 +553,24 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
 
     private fun linkStatusDone(statusText: String) {
         val reason = statusReason ?: return
+        if (statusLine != null) return signalRead("no answer in ${STATUS_TIMEOUT_MS} ms")
+        statusLine = "Link status ($reason): Android ${gatt?.device?.let(::androidLinkState) ?: "unknown"}; " +
+            "configuration ${statusConfig ?: "not read"}; status $statusText"
+        // The signal strength tells a band out of reach (weak or none) from one in reach that sends nothing.
+        main.removeCallbacks(statusTimeout)
+        main.postDelayed(statusTimeout, STATUS_TIMEOUT_MS)
+        if (gatt?.readRemoteRssi() != true) signalRead("not read")
+    }
+
+    private fun signalRead(signal: String) {
+        val line = statusLine ?: return
         val then = statusThen
         main.removeCallbacks(statusTimeout)
-        log("Link status ($reason): Android ${gatt?.device?.let(::androidLinkState) ?: "unknown"}; " +
-            "configuration ${statusConfig ?: "not read"}; status $statusText")
+        log("$line; signal $signal")
         statusReason = null
         statusThen = null
         statusConfig = null
+        statusLine = null
         writeNext()
         then?.invoke()
     }
@@ -691,7 +709,8 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
         }
 
         override fun onReadRemoteRssi(g: BluetoothGatt, rssi: Int, status: Int) = onMain(g) {
-            log(if (status == BluetoothGatt.GATT_SUCCESS) "Open link: signal $rssi dBm" else "Open link: signal unreadable (status $status)")
+            val signal = if (status == BluetoothGatt.GATT_SUCCESS) "$rssi dBm" else "unreadable (status $status)"
+            if (statusLine != null) signalRead(signal) else log("Open link: signal $signal")
         }
 
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) =
@@ -856,7 +875,13 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
                         // Once the session is up, a later handshake error on this stack must not start a retry: the
                         // retry would drop the session and then not start, because the session had started, and with
                         // the connect timeout already cancelled the command never ended (Davor's OPPO, 30 Nov 08:20).
-                        // A buzz that can't go through now fails on its request timeout and is tried again.
+                        // Before the first tap the session is dead (30 Nov 10:17: -1, then the buzz request timed out 1.2 s
+                        // later), so the try ends at once and is tried again soon. After it, a ring carries on.
+                        status.state == TlsProtocolState.TLS_STATE_ERROR && sessionStarted && taps == 0 -> {
+                            log("Handshake error ${status.lastError} after the secure session started, before the first buzz")
+                            sessionLost = true
+                            fail("Google Health took your Fitbit Air before the buzz. Try again in a moment.")
+                        }
                         status.state == TlsProtocolState.TLS_STATE_ERROR && sessionStarted ->
                             log("Handshake error ${status.lastError} after the secure session started; carrying on")
                         status.state == TlsProtocolState.TLS_STATE_ERROR && status.lastError == TLS_UNKNOWN_IDENTITY -> {
@@ -978,7 +1003,14 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
                 }
                 main.postDelayed({ nextTap(ep, index + 1) }, if (cmd is BandCommand.Taps && index + 1 >= cmd.count) 0 else gap)
             }
-        }, { e -> main.post { fail("The buzz failed: ${e.message}") } }))
+        }, { e ->
+            main.post {
+                if (endpoint !== ep) return@post
+                // No answer to the first tap (30 Nov 10:53): the session is gone, so the next try comes soon.
+                if (taps == 0) sessionLost = true
+                fail("The buzz failed: ${e.message}")
+            }
+        }))
     }
 
     /** Reads the strength back so a mistake can't leave the band (and its alarm) at the wrong strength. */
@@ -1074,7 +1106,7 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
         val result = {
             BandResult(ok, message, firstBuzzAt?.let { it - startedAt }, SystemClock.elapsedRealtime() - startedAt,
                 taps, handshakeAttempts, wrongKeys, lostRaces,
-                link, LinkedHashMap(phases), bandSilent)
+                link, LinkedHashMap(phases), bandSilent, sessionLost)
         }
         if (bandSilent && silentSince == 0L) silentSince = SystemClock.elapsedRealtime()
         val end = {
@@ -1191,6 +1223,7 @@ class AirBand(private val context: Context, private val log: (String) -> Unit) {
         statusReason = null
         statusThen = null
         statusConfig = null
+        statusLine = null
         rediscovering = false
         healthyStatusLogged = false
         disposeSession()

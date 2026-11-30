@@ -29,29 +29,23 @@ import com.davort.airbuzz.rules.Rules
 class AlertListener : NotificationListenerService() {
     /** Text of the last notification seen per key, so silent updates don't count as new messages. */
     private val lastText = HashMap<String, Int>()
-    private val ringing = HashSet<String>()
+    /** Which calls ring the Fitbit Air, and when their rings carry on or end. */
+    private val rings = CallRings()
     /** The last call-diagnostic line per notification key, so a dialer's updates log only when something changes. */
     private val callShape = HashMap<String, String>()
     /** Why a chosen app's notification last didn't count as a new message, per key, so each reason logs once. */
     private val dropped = HashMap<String, String>()
-    /**
-     * Rings of the phone's own phone app (a system call screen or the default phone app) that ran while the phone was
-     * in ringtone mode; they end when it leaves that mode. Other apps' rings don't: WhatsApp's calls leave ringtone
-     * mode after about 6 s and keep ringing (Davor's phone, 26 Nov).
-     */
-    private val modeRinging = HashSet<String>()
     /**
      * Samsung call-screen notifications whose call was answered, placed or has ended: they stay up through the call
      * and look the same as while ringing, so they don't ring again until they go away.
      */
     private val samsungSpent = HashSet<String>()
     /**
-     * Rings of the phone's own phone app whose notification went while the phone was still ringing, with the app and
-     * the pending end. Google's Phone app removes its ringing notification 0.1–0.4 s into every call and posts it again
-     * 0.1–0.2 s later (Davor's OPPO, 26–29 Nov); ending the ring at once restarted the Fitbit Air's connection and cost
-     * about a second. The end waits [REMOVAL_GRACE_MS] for that repost, and comes at once when the phone stops ringing.
+     * Pending ends of rings whose notification went while the phone was still ringing ([CallRings.Removal.WAIT]).
+     * Ending the ring at once restarted the Fitbit Air's connection and cost about a second, so the end waits
+     * [REMOVAL_GRACE_MS] for the repost, and comes at once when the phone stops ringing.
      */
-    private val pendingEnds = HashMap<String, Pair<String, Runnable>>()
+    private val pendingEnds = HashMap<String, Runnable>()
     private val summaries = LoneSummaries()
     private val main = Handler(Looper.getMainLooper())
     private val audio: AudioManager? by lazy { getSystemService(AudioManager::class.java) }
@@ -68,7 +62,7 @@ class AlertListener : NotificationListenerService() {
         when (state) {
             CallState.INCOMING -> { ring(sbn); return }
             CallState.OTHER -> {
-                if (sbn.key in ringing) endRing(sbn.key, "")
+                if (rings.isRinging(sbn.key)) endRing(sbn.key, "")
                 return
             }
             CallState.NONE -> Unit
@@ -116,27 +110,22 @@ class AlertListener : NotificationListenerService() {
     }
 
     private fun ring(sbn: StatusBarNotification) {
-        if (audioMode == AudioManager.MODE_RINGTONE && isPhoneApp(sbn.packageName)) modeRinging += sbn.key
-        // The same phone app posting a ringing call just after its last one went: the ring under way continues, under
-        // the new key if it has one. Google's Phone app reposts with the same key, which 0.9.15 missed: the key was still
-        // in [ringing], so the repost was dropped and the pending end stopped every call 0.5 s in (Davor's OPPO, 30 Nov).
-        val pending = pendingEnds.entries.firstOrNull { it.key == sbn.key || it.value.first == sbn.packageName }
-        if (pending != null) {
-            val oldKey = pending.key
-            main.removeCallbacks(pending.value.second)
-            pendingEnds -= oldKey
-            if (oldKey != sbn.key) { ringing -= oldKey; modeRinging -= oldKey }
-            ringing += sbn.key
-            if (engine.continueRing(oldKey, sbn.key, appLabel(sbn.packageName))) return
-        } else if (!ringing.add(sbn.key)) return
+        val phoneRinging = audioMode == AudioManager.MODE_RINGTONE && isPhoneApp(sbn.packageName)
+        when (val post = rings.posted(sbn.key, sbn.packageName, phoneRinging)) {
+            CallRings.Post.Ignore -> return
+            is CallRings.Post.Continue -> {
+                pendingEnds.remove(post.oldKey)?.let(main::removeCallbacks)
+                if (engine.continueRing(post.oldKey, post.newKey, appLabel(sbn.packageName))) return
+            }
+            is CallRings.Post.Start -> Unit
+        }
         engine.onIncomingCall(sbn.key, sbn.packageName, appLabel(sbn.packageName), caller(sbn.notification), moment(), sbn.postTime)
     }
 
     private fun endRing(key: String, why: String) {
         if (key.contains("|$SAMSUNG_CALL_SCREEN|")) samsungSpent += key
-        pendingEnds.remove(key)?.let { main.removeCallbacks(it.second) }
-        ringing -= key
-        modeRinging -= key
+        pendingEnds.remove(key)?.let(main::removeCallbacks)
+        rings.ended(key)
         engine.onCallEnded(key, why)
     }
 
@@ -144,13 +133,13 @@ class AlertListener : NotificationListenerService() {
      * The phone's audio mode, which Android's call service sets to ringtone while a phone call rings and to in call
      * once it is answered. On OnePlus the ringing notification of the built-in phone app looks the same while ringing
      * and in a call (a tester's log, 26 Nov), so the mode tells them apart; and the phone app's ring stops as soon as
-     * the phone leaves ringtone mode, which can come before the app updates its notification ([modeRinging]).
+     * the phone leaves ringtone mode, which can come before the app updates its notification ([CallRings.leftRingtoneMode]).
      */
     private fun onAudioMode(mode: Int) {
         val was = audioMode
         if (mode == was) return
         audioMode = mode
-        if (was == AudioManager.MODE_RINGTONE || mode == AudioManager.MODE_RINGTONE || ringing.isNotEmpty()) {
+        if (was == AudioManager.MODE_RINGTONE || mode == AudioManager.MODE_RINGTONE || rings.any) {
             engine.note("Phone audio mode: ${modeName(was)} → ${modeName(mode)}")
         }
         if (mode == AudioManager.MODE_RINGTONE) {
@@ -159,15 +148,14 @@ class AlertListener : NotificationListenerService() {
             (runCatching { activeNotifications }.getOrNull() ?: emptyArray())
                 .filter { callState(it) == CallState.INCOMING }.forEach(::ring)
         } else if (was == AudioManager.MODE_RINGTONE) {
-            modeRinging.filter { it in ringing }.forEach { endRing(it, ": the phone stopped ringing (${modeName(mode)})") }
-            modeRinging.clear()
+            rings.leftRingtoneMode().forEach { endRing(it, ": the phone stopped ringing (${modeName(mode)})") }
         }
         if (inCall()) {
             // Samsung's call screen rings without ringtone mode when the ringer is off, so its ring ends when a call is
             // under way: answered, or placed from the phone.
             (runCatching { activeNotifications }.getOrNull() ?: emptyArray())
                 .filter { it.packageName == SAMSUNG_CALL_SCREEN }.forEach { sbn ->
-                    if (sbn.key in ringing) endRing(sbn.key, ": a call is under way (${modeName(mode)})") else samsungSpent += sbn.key
+                    if (rings.isRinging(sbn.key)) endRing(sbn.key, ": a call is under way (${modeName(mode)})") else samsungSpent += sbn.key
                 }
         }
     }
@@ -204,8 +192,9 @@ class AlertListener : NotificationListenerService() {
 
     override fun onDestroy() {
         stopModeListener()
-        pendingEnds.values.forEach { main.removeCallbacks(it.second) }
+        pendingEnds.values.forEach(main::removeCallbacks)
         pendingEnds.clear()
+        rings.clearWaiting()
         super.onDestroy()
     }
 
@@ -220,16 +209,19 @@ class AlertListener : NotificationListenerService() {
         samsungSpent -= sbn.key
         dropped -= sbn.key
         summaries.removed(sbn.key)
-        if (sbn.key in ringing) {
-            if (sbn.key in modeRinging && audioMode == AudioManager.MODE_RINGTONE && sbn.key !in pendingEnds) {
+        when (rings.removed(sbn.key, sbn.packageName, audioMode == AudioManager.MODE_RINGTONE)) {
+            CallRings.Removal.WAIT -> {
                 val key = sbn.key
-                val end = Runnable { pendingEnds -= key; if (key in ringing) endRing(key, "") }
-                pendingEnds[key] = sbn.packageName to end
+                val end = Runnable { pendingEnds -= key; if (rings.graceOver(key)) endRing(key, "") }
+                pendingEnds[key] = end
                 main.postDelayed(end, REMOVAL_GRACE_MS)
-            } else if (sbn.key !in pendingEnds) endRing(sbn.key, "")
+            }
+            CallRings.Removal.END -> endRing(sbn.key, "")
+            CallRings.Removal.ALREADY_WAITING -> Unit
+            CallRings.Removal.NOT_RINGING ->
+                // Only the user's own dismissals count as seen: apps also remove and repost notifications on their own.
+                if (reason == REASON_CLICK || reason == REASON_CANCEL || reason == REASON_CANCEL_ALL) engine.onMessageDismissed(sbn.key)
         }
-        // Only the user's own dismissals count as seen: apps also remove and repost notifications on their own.
-        else if (reason == REASON_CLICK || reason == REASON_CANCEL || reason == REASON_CANCEL_ALL) engine.onMessageDismissed(sbn.key)
     }
 
     private enum class CallState { INCOMING, OTHER, NONE }
