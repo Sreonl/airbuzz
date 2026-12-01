@@ -109,6 +109,7 @@ fun SettingsScreen(engine: Engine, s: Settings, go: (Screen) -> Unit) {
         }
         Group(listOf({
             GroupRow({ go(Screen.APPEARANCE) }) {
+                CurveIcon(Curve.PALETTE, 24.dp, a.muted, modifier = Modifier.align(Alignment.Top))
                 TwoLine("Appearance", Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Sub(when (s.theme) { ThemeMode.SYSTEM -> "System"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark" })
@@ -124,20 +125,24 @@ fun SettingsScreen(engine: Engine, s: Settings, go: (Screen) -> Unit) {
             GroupRow({ context.startActivity(Intent(SystemSettings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                 .putExtra(SystemSettings.EXTRA_APP_PACKAGE, context.packageName)
                 .putExtra(SystemSettings.EXTRA_CHANNEL_ID, MISSED_CHANNEL)) }) {
+                CurveIcon(Curve.BELL_DOT, 24.dp, a.muted, modifier = Modifier.align(Alignment.Top))
                 TwoLine("Missed alerts", Modifier.weight(1f)) { Sub(missed) }
                 GlyphIcon(Glyph.CHEVRON, 22.dp, a.muted)
             }
         }))
         Group(listOf<@Composable () -> Unit>(
             { GroupRow({ go(Screen.SETUP) }) {
+                CurveIcon(Curve.LIST_CHECKS, 24.dp, a.muted, modifier = Modifier.align(Alignment.Top))
                 TwoLine("Setup checklist", Modifier.weight(1f)) { Sub("Permissions and background") }
                 GlyphIcon(Glyph.CHEVRON, 22.dp, a.muted)
             } },
             { GroupRow({ shareLog(context, engine) }) {
+                CurveIcon(Curve.SHARE, 24.dp, a.muted, modifier = Modifier.align(Alignment.Top))
                 TwoLine("Share log", Modifier.weight(1f)) { Sub("When something didn’t buzz") }
                 GlyphIcon(Glyph.CHEVRON, 22.dp, a.muted)
             } },
             { GroupRow({ go(Screen.ABOUT) }) {
+                CurveIcon(Curve.INFO, 24.dp, a.muted, modifier = Modifier.align(Alignment.Top))
                 TwoLine("About", Modifier.weight(1f)) { Sub("Version $version · GPL-3.0") }
                 GlyphIcon(Glyph.CHEVRON, 22.dp, a.muted)
             } },

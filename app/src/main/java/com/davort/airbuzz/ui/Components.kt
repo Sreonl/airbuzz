@@ -163,12 +163,18 @@ enum class Curve(val d: String) {
     /** One person, for listing contacts. */
     PERSON("M19 21v-1.5a4.5 4.5 0 0 0-4.5-4.5h-5A4.5 4.5 0 0 0 5 19.5V21M12 11.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8"),
     BIN("M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"),
+    // Settings rows, from Lucide (ISC): palette, bell-dot, list-checks, share-2 and info. Circles are written as two arcs.
+    PALETTE("M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8zM13.0 6.5a0.5 0.5 0 1 0 1.0 0a0.5 0.5 0 1 0 -1.0 0M17.0 10.5a0.5 0.5 0 1 0 1.0 0a0.5 0.5 0 1 0 -1.0 0M6.0 12.5a0.5 0.5 0 1 0 1.0 0a0.5 0.5 0 1 0 -1.0 0M8.0 7.5a0.5 0.5 0 1 0 1.0 0a0.5 0.5 0 1 0 -1.0 0"),
+    BELL_DOT("M10.268 21a2 2 0 0 0 3.464 0M11.68 2.009A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673c-.824-.85-1.678-1.731-2.21-3.348M15 5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"),
+    LIST_CHECKS("M13 5h8M13 12h8M13 19h8M3 17l2 2 4-4M3 7l2 2 4-4"),
+    SHARE("M15 5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M3 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M15 19a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M8.59 13.51 15.42 17.49M15.41 6.51 8.59 10.49"),
+    INFO("M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0M12 16v-4M12 8h.01"),
 }
 
 @Composable
-fun CurveIcon(curve: Curve, size: Dp = 24.dp, color: Color = LocalAirColors.current.ink, stroke: Float = 2f) {
+fun CurveIcon(curve: Curve, size: Dp = 24.dp, color: Color = LocalAirColors.current.ink, stroke: Float = 2f, modifier: Modifier = Modifier) {
     val path = remember(curve) { PathParser().parsePathString(curve.d).toPath() }
-    Canvas(Modifier.size(size)) {
+    Canvas(modifier.size(size)) {
         val k = this.size.width / 24f
         scale(k, pivot = Offset.Zero) { drawPath(path, color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
     }
