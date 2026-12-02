@@ -238,6 +238,12 @@ class Engine(private val app: Context) {
         var seen = false
         /** A try found the Air answering nothing, so this message may wait [SILENT_MESSAGE_RETRY_FOR_MS]. */
         var sawSilent = false
+        /**
+         * This ring's call stopped ringing while its try was running, so the try isn't retried and a repost of the call
+         * starts a new ring (2 Dec: an answered call rang on for 24 s after its first try lost the Air to Google Health,
+         * and a Samsung tester's reposted Teams call never rang).
+         */
+        var callEnded = false
         /** Elapsed realtime when this alert stops trying. */
         val until: Long get() = if (sawSilent) alertAt + SILENT_MESSAGE_RETRY_FOR_MS else giveUpAt
     }
@@ -321,7 +327,7 @@ class Engine(private val app: Context) {
         val callFrom = "$pkg\u0000$who"
         // Some phone apps replace a ringing call's notification with a new one (a Reddit user's phone, 26 Nov): the
         // ring already under way takes the new key, so one call stays one row and one ring.
-        (listOfNotNull(running) + queue + waiting).firstOrNull { it.ringKey != null && it.callFrom == callFrom }?.let { job ->
+        (listOfNotNull(running) + queue + waiting).firstOrNull { it.ringKey != null && !it.callEnded && it.callFrom == callFrom }?.let { job ->
             note("$appLabel showed the same call again; it keeps ringing")
             job.ringKey = key
             return
@@ -384,7 +390,7 @@ class Engine(private val app: Context) {
     fun onCallEnded(key: String, why: String = "") {
         note("Call ended$why")
         lastCall?.let { if (it.endedAt == 0L) it.endedAt = SystemClock.elapsedRealtime() }
-        if (running?.ringKey == key) band.stopRing()
+        running?.takeIf { it.ringKey == key }?.let { it.callEnded = true; band.stopRing() }
         queue.removeAll { job -> (job.ringKey == key).also { if (it) job.done(cancelled()) } }
         waiting.removeAll { job -> (job.ringKey == key).also { if (it) job.done(cancelled()) } }
         keepAwake()
@@ -572,7 +578,7 @@ class Engine(private val app: Context) {
             // Test buzz gets the one retry a message would get when the Air answered nothing, as right after Bluetooth
             // came back on (15 Nov), so it doesn't fail where a message would buzz (Davor, 15 Nov). Its time still
             // counts from the press.
-            val retry = failed && !job.seen && if (job === testJob) r.bandSilent && job.tries < 2 else now + wait < job.until
+            val retry = failed && !job.seen && !job.callEnded && if (job === testJob) r.bandSilent && job.tries < 2 else now + wait < job.until
             // Waiting messages whose window ends before the next round give up with this try.
             val ending = if (failed && message) waiting.filter { it.alertKey != null && now + wait >= it.until } else emptyList()
             val missTitles = mutableListOf<String>()
@@ -590,6 +596,9 @@ class Engine(private val app: Context) {
                     if (others > 0) " for this and $others other waiting message${if (others == 1) "" else "s"}" else "")
                 waiting += job
                 if (!message) main.postDelayed({ retryNow(job) }, wait)
+            } else if (failed && job.callEnded) {
+                note("Not retrying: the call stopped ringing")
+                job.done(cancelled())
             } else if (failed && job.seen) {
                 note("Not retrying: the message was seen on the phone")
                 job.done(seen())
