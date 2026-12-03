@@ -614,7 +614,7 @@ class Engine(private val app: Context) {
                 waiting.removeAll(ending.toSet())
                 ending.forEach { it.missTitle?.let(missTitles::add); it.done(r) }
             }
-            if (missTitles.isNotEmpty()) missed(missTitles, r, call = job.ringKey != null)
+            if (missTitles.isNotEmpty()) missed(missTitles, r, call = job.ringKey != null, silent = job.sawSilent || ending.any { it.sawSilent })
             if (message && waiting.any { it.alertKey != null }) retryMessagesIn(wait)
             main.post { pump() }
         }
@@ -819,7 +819,7 @@ class Engine(private val app: Context) {
         NO_AIR("No Fitbit Air is paired with this phone", null),
         GOOGLE_HEALTH("Google Health kept your Fitbit Air busy", null),
         SILENT("Your Fitbit Air didn’t answer", null),
-        OUT_OF_REACH("Your Fitbit Air was out of reach", null),
+        OUT_OF_REACH("AirBuzz couldn’t connect to your Fitbit Air", null),
     }
 
     private class ProblemNote(val since: Long, var cause: Cause, var missed: Int = 0)
@@ -856,15 +856,20 @@ class Engine(private val app: Context) {
         if (s.enabled) band.warmUp()
     }
 
-    /** Alerts titled [titles] didn't reach the Air; [call] says the last of them was a call. */
-    private fun missed(titles: List<String>, r: BandResult, call: Boolean) {
+    /**
+     * Alerts titled [titles] didn't reach the Air; [call] says the last of them was a call, and [silent] that an
+     * earlier try found the Air answering nothing.
+     */
+    private fun missed(titles: List<String>, r: BandResult, call: Boolean, silent: Boolean = false) {
         if (!active) return
         val cause = when {
             !bluetoothOn() -> Cause.BLUETOOTH_OFF
             Build.VERSION.SDK_INT >= 31 && app.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED -> Cause.NEARBY
             band.findBondedAir() == null -> Cause.NO_AIR
-            // The Bluetooth link worked but the Air sent nothing back; seen once, cause unknown (12 Nov).
-            r.bandSilent -> Cause.SILENT
+            // The Bluetooth link worked but the Air sent nothing back; seen once, cause unknown (12 Nov). Any earlier
+            // try counts: on 3 Dec the last of 7 tries failed on a services change, and the notification blamed the
+            // distance for a band 30 cm from the phone.
+            r.bandSilent || silent -> Cause.SILENT
             // A handshake the Air answered means it was in reach and the session was the problem.
             r.handshakes > 0 -> Cause.GOOGLE_HEALTH
             else -> Cause.OUT_OF_REACH
