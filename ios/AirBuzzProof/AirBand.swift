@@ -239,6 +239,7 @@ final class AirBand: NSObject, ObservableObject {
     private func handshake() async throws {
         for attempt in 1...Self.maxHandshakes {
             handshakes = attempt
+            let wrongKeysBefore = wrongKeys
             try startSession(refuseKeys: false)
             log.add("Starting the secure session (attempt \(attempt))")
             let tag = sessionTag
@@ -259,7 +260,14 @@ final class AirBand: NSObject, ObservableObject {
                 case .silent:
                     destroySession()
                     throw BuzzError("Your Fitbit Air didn’t answer. Try again in a moment.")
+                case .lostRace where wrongKeys > wrongKeysBefore:
+                    // After the unknown key, the band's BOOTSTRAP handshake on the same stack fails with Mbed TLS
+                    // INVALID_MAC (-0x7180, which Golden Gate reports as -1), and a new stack then gets BOOTSTRAP
+                    // through. It isn't a race, so the new stack starts at once (3 Dec 2026: 1.5 s faster).
+                    mark("handshake \(attempt) failed after the wrong key")
+                    destroySession()
                 case .lostRace:
+                    lostRaces += 1
                     mark("handshake \(attempt) lost a race")
                     destroySession()
                     if attempt < Self.maxHandshakes {
@@ -384,7 +392,6 @@ final class AirBand: NSObject, ObservableObject {
                 wrongKeys += 1
                 mark("wrong key \(wrongKeys)")
             case (3, -1):
-                lostRaces += 1
                 finish(.handshake, .success(Handshake.lostRace))
             case (3, let error):
                 log.add("TLS error \(error)")

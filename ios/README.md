@@ -38,9 +38,13 @@ The iPhone app stays in `ios/` of this repo and signs with Misek AB's Apple deve
 - 28 Nov 2026, proof 0.1, iPhone 13 Pro on iOS 27.2.1 with Google Health paired to the Air: tapping Buzz made the Air pulse once (Davor felt it), and Google Health synced afterwards. Two buzzes reached the band at 11.1 s and 9.2 s. Both times the first handshake got the expected wrong key and then failed with -1, and the second, 1.5 s later, went straight to a session.
 - 28 Nov 2026, proof 0.1, same phone: a Shortcuts automation ("When I get a notification from Messages", Run Immediately, no Notify) ran "Buzz my Air" five times, three of them with the phone locked, and the Air pulsed each time. Time from the intent starting to the band acknowledging the tap: 10.8, 9.5, 4.0, 3.5 and 3.9 s. The slow runs had the wrong key and the -1 on the first handshake; the fast ones got BOOTSTRAP straight away. The delay from the message arriving to the intent starting wasn't measured.
 
-## Open: the slow first handshake
+## The slow first handshake
 
-In the slow buzzes (9–11 s) the band offers an unknown key, resets its Gattlink session, and about 0.45 s later our DTLS server reports -1. That is Golden Gate's catch-all for an unmapped Mbed TLS handshake error (`MapErrorCode` in `xp/tls/ports/mbedtls/gg_mbedtls_tls.c`), not necessarily a lost race with Google Health. The app treats it as a race, throws the stack away and waits 1.5 s, which costs about 5 s. The DTLS server already resets itself to the handshake state after an error, so keeping the stack may be enough, but find the real Mbed TLS error first. To read it, unlock the phone and launch from the Mac:
+When Google Health has synced recently, the band first offers Google Health's own key (an `MD-…` identity), which this app refuses. On the same stack the band then offers BOOTSTRAP, and that handshake fails with Mbed TLS `INVALID_MAC` (-0x7180) on the band's first encrypted record; Golden Gate reports it as -1 (its catch-all in `MapErrorCode`, `xp/tls/ports/mbedtls/gg_mbedtls_tls.c`). A new stack then gets BOOTSTRAP through. So it isn't a race with Google Health, and since 3 Dec 2026 the app starts the new stack at once instead of after 1.5 s. Starting a new stack as soon as the unknown key arrives doesn't work: the band offers Google Health's key again, three times out of three.
+
+Measured on the iPhone test band, 3 Dec 2026, each buzz right after a Google Health sync: waiting 1.5 s, first buzz at 8.8 and 7.8 s; starting at once, 7.7 s (and once 0.9 s on a fast link). Without a recent sync the band offers BOOTSTRAP first and the buzz takes about 4 s. Why the MAC fails isn't known: Mbed TLS here uses the extended master secret, so the two sides may hash different handshakes. Mbed TLS debug output (`MBEDTLS_DEBUG_C`) would show it.
+
+To read Golden Gate's handshake log, unlock the phone and launch from the Mac:
 
 ```sh
 xcrun devicectl device process launch --device <UDID> --terminate-existing --console \
@@ -48,4 +52,4 @@ xcrun devicectl device process launch --device <UDID> --terminate-existing --con
   com.davort.airbuzz.iosproof
 ```
 
-`AB_AUTOBUZZ` starts a buzz a second after launch; the step log still records it. The Air must be paired with Google Health on the iPhone for this.
+`AB_AUTOBUZZ` starts a buzz a second after launch; the step log still records it. Opening Google Health from the Mac doesn't bring the slow case back; a pull-to-sync in Google Health does.
