@@ -13,7 +13,7 @@ jobs:
   build:
     # Il faut un runner avec Xcode 27. Adapte le label si besoin
     # (voir la liste des runners macOS de GitHub).
-    runs-on: xcode-27
+    runs-on: macos-27
     timeout-minutes: 45
 
     env:
@@ -42,11 +42,17 @@ jobs:
 
       # Le build de Golden Gate (Mbed TLS + lwIP) est lancé par Xcode ;
       # on met son résultat en cache pour accélérer les builds suivants.
+      # hashFiles() sur tout le sous-module échoue (trop de fichiers / liens
+      # symboliques). On utilise plutôt le SHA du commit du sous-module.
+      - name: Lire le commit de Golden Gate
+        id: gg
+        run: echo "sha=$(git rev-parse HEAD:third_party/golden-gate)" >> "$GITHUB_OUTPUT"
+
       - name: Cache de Golden Gate
         uses: actions/cache@v4
         with:
           path: ios/build/goldengate
-          key: goldengate-${{ runner.os }}-${{ hashFiles('.gitmodules', 'ios/GoldenGate/build.sh') }}-${{ hashFiles('third_party/golden-gate/**') }}
+          key: goldengate-${{ runner.os }}-${{ steps.gg.outputs.sha }}-${{ hashFiles('ios/GoldenGate/build.sh') }}
 
       - name: Build (sans signature)
         run: |
