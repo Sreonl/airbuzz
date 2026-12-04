@@ -45,7 +45,7 @@ jobs:
       - name: Cache de Golden Gate
         uses: actions/cache@v4
         with:
-          path: build/goldengate
+          path: ios/build/goldengate
           key: goldengate-${{ runner.os }}-${{ hashFiles('.gitmodules', 'ios/GoldenGate/build.sh') }}-${{ hashFiles('third_party/golden-gate/**') }}
 
       - name: Build (sans signature)
