@@ -1,0 +1,80 @@
+name: Build iOS (.ipa non signé)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - "third_party/golden-gate"
+      - ".github/workflows/build.yml"
+
+jobs:
+  build:
+    # Il faut un runner avec Xcode 27. Adapte le label si besoin
+    # (voir la liste des runners macOS de GitHub).
+    runs-on: xcode-27
+    timeout-minutes: 45
+
+    env:
+      PROJECT: ios/AirBuzzProof.xcodeproj
+      SCHEME: AirBuzzProof
+
+    steps:
+      - name: Checkout (avec sous-modules)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Afficher la version d'Xcode
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Installer cmake et xcodegen
+        run: |
+          brew list cmake >/dev/null 2>&1 || brew install cmake
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+
+      - name: Régénérer le projet Xcode depuis project.yml
+        working-directory: ios
+        run: xcodegen generate
+
+      # Le build de Golden Gate (Mbed TLS + lwIP) est lancé par Xcode ;
+      # on met son résultat en cache pour accélérer les builds suivants.
+      - name: Cache de Golden Gate
+        uses: actions/cache@v4
+        with:
+          path: build/goldengate
+          key: goldengate-${{ runner.os }}-${{ hashFiles('.gitmodules', 'ios/GoldenGate/build.sh') }}-${{ hashFiles('third_party/golden-gate/**') }}
+
+      - name: Build (sans signature)
+        run: |
+          xcodebuild \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Créer l'.ipa
+        run: |
+          APP=$(find build/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          echo "App trouvée : $APP"
+          rm -rf Payload && mkdir Payload
+          cp -R "$APP" Payload/
+          mkdir -p dist
+          zip -qry dist/AirBuzzProof-unsigned.ipa Payload
+          ls -lh dist
+
+      - name: Publier l'.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: AirBuzzProof-unsigned-ipa
+          path: dist/AirBuzzProof-unsigned.ipa
+          if-no-files-found: error
