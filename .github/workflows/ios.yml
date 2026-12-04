@@ -13,7 +13,7 @@ jobs:
   build:
     # Il faut un runner avec Xcode 27. Adapte le label si besoin
     # (voir la liste des runners macOS de GitHub).
-    runs-on: macos-27
+    runs-on: xcode-27
     timeout-minutes: 45
 
     env:
